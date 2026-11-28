@@ -158,3 +158,13 @@ def api_client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, N
     from src.api.app import app
     with TestClient(app) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def isolated_artifacts_dir(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests from overwriting the real ``artifacts/`` directory.
+
+    Training writes encoders, scaler and feature names there; without isolation
+    a test run replaces the files that belong to the production model.
+    """
+    monkeypatch.setattr("src.model.train.ARTIFACTS_DIR", str(tmp_path / "artifacts"))

@@ -171,3 +171,57 @@ class TestLoggerEdgeCases:
 
         # Should not raise
         logger_mod.log_request("/x", {"a": 1})
+
+
+class TestLoadFromRegistry:
+    def test_preprocessing_artifacts_come_from_the_model_run(self, tmp_path, monkeypatch):
+        """Encoders, scaler and feature names are fetched from the registered model's run."""
+        import pickle
+
+        from src.model import train as train_mod
+
+        scaler = StandardScaler().fit(np.zeros((5, 5)))
+        for name, obj in {
+            "encoders.pkl": {"Alley": "enc"},
+            "scaler.pkl": scaler,
+            "feature_names.pkl": ["Alley", "LotArea"],
+        }.items():
+            with open(tmp_path / name, "wb") as f:
+                pickle.dump(obj, f)
+
+        fetched: list[tuple[str, str]] = []
+
+        def fake_fetch(run_id: str, name: str):
+            fetched.append((run_id, name))
+            return tmp_path / name
+
+        version = MagicMock(version="2", run_id="run-abc")
+        dummy_model = MagicMock()
+        monkeypatch.setattr(train_mod, "_fetch_run_artifact", fake_fetch)
+
+        with patch("mlflow.tracking.MlflowClient.get_latest_versions", return_value=[version]), \
+                patch("mlflow.sklearn.load_model", return_value=dummy_model):
+            model, encoders, _, names = train_mod.load_latest_model()
+
+        assert model is dummy_model
+        assert encoders == {"Alley": "enc"}
+        assert names == ["Alley", "LotArea"]
+        assert {run for run, _ in fetched} == {"run-abc"}
+        assert {name for _, name in fetched} == {"encoders.pkl", "scaler.pkl", "feature_names.pkl"}
+
+    def test_fetch_run_artifact_downloads_from_run_uri(self, tmp_path):
+        from src.model import train as train_mod
+
+        target = tmp_path / "encoders.pkl"
+        with patch("src.model.train.mlflow_artifacts.download_artifacts", return_value=str(target)) as download:
+            result = train_mod._fetch_run_artifact("run-xyz", "encoders.pkl")
+
+        download.assert_called_once_with(artifact_uri="runs:/run-xyz/encoders.pkl")
+        assert result == target
+
+
+class TestTestsDoNotTouchRealArtifacts:
+    def test_artifacts_dir_is_isolated(self):
+        from src.model import train as train_mod
+
+        assert train_mod.ARTIFACTS_DIR != "artifacts"
