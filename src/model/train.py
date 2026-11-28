@@ -6,9 +6,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 import mlflow
-import mlflow.sklearn
+import mlflow.sklearn as mlflow_sklearn
 import numpy as np
 import pandas as pd
+from mlflow.models import infer_signature
+from mlflow.tracking import MlflowClient
+from numpy.typing import NDArray
 from sklearn.ensemble import GradientBoostingRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import cross_val_score, train_test_split
@@ -28,8 +31,8 @@ DEFAULT_DATA_PATH: str = "data/raw/train.csv"
 
 
 def compute_metrics(
-    y_true: np.ndarray,
-    y_pred: np.ndarray,
+    y_true: NDArray[Any],
+    y_pred: NDArray[Any],
 ) -> dict[str, float]:
     """Compute regression evaluation metrics.
 
@@ -118,7 +121,7 @@ def train_model(
         mlflow.log_param("test_size", test_size)
         mlflow.log_param("n_train_samples", len(X_train))
         mlflow.log_param("n_val_samples", len(X_val))
-        mlflow.log_param("n_features", X_train.shape[1])
+        mlflow.log_param("n_features", X.shape[1])
 
         # Train model
         model = GradientBoostingRegressor(**model_params)
@@ -128,7 +131,7 @@ def train_model(
         # Evaluate
         y_pred_log = model.predict(X_val)
         y_pred = np.expm1(y_pred_log)
-        y_val_orig = np.expm1(y_val.values)
+        y_val_orig = np.expm1(np.asarray(y_val))
 
         metrics = compute_metrics(y_val_orig, y_pred)
         logger.info("Validation metrics: %s", metrics)
@@ -167,8 +170,8 @@ def train_model(
         mlflow.log_artifact(str(feature_names_path))
 
         # Log model (pickle format for sklearn tree-based model compatibility)
-        signature = mlflow.models.infer_signature(X_train, y_pred_log)
-        model_info = mlflow.sklearn.log_model(
+        signature = infer_signature(X_train, y_pred_log)
+        model_info = mlflow_sklearn.log_model(
             sk_model=model,
             name="model",
             signature=signature,
@@ -198,7 +201,7 @@ def load_latest_model() -> tuple[Any, dict[str, Any], Any, list[str]]:
     Raises:
         RuntimeError: If no registered model is found.
     """
-    client = mlflow.tracking.MlflowClient()
+    client = MlflowClient()
 
     try:
         versions = client.get_latest_versions(MODEL_NAME)
@@ -215,7 +218,7 @@ def load_latest_model() -> tuple[Any, dict[str, Any], Any, list[str]]:
             )
         model_uri = str(artifacts_path / "model")
 
-    model = mlflow.sklearn.load_model(model_uri)
+    model = mlflow_sklearn.load_model(model_uri)
 
     artifacts_path = Path(ARTIFACTS_DIR)
     with open(artifacts_path / "encoders.pkl", "rb") as f:

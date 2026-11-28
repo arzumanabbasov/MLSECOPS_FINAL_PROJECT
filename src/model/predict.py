@@ -70,7 +70,7 @@ def prepare_inference_features(
             df[col] = 0.0
 
     if feature_names:
-        df = df[feature_names]
+        df = pd.DataFrame(df[feature_names])
 
     logger.info("Inference features prepared: shape %s", df.shape)
     return df
@@ -100,4 +100,4 @@ def make_prediction(
     preds = np.expm1(preds_log)
 
     logger.info("Generated %d predictions.", len(preds))
-    return pd.Series(preds, index=df_raw.index if df_raw.index is not None else None)
+    return pd.Series(preds, index=df_raw.index)

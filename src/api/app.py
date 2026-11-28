@@ -6,8 +6,8 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncGenerator
 
 import mlflow
-import mlflow.sklearn
 import pandas as pd
+from mlflow.tracking import MlflowClient
 from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
 
@@ -55,7 +55,7 @@ def _try_load_model() -> None:
         _model_state["scaler"] = scaler
         _model_state["feature_names"] = feature_names
 
-        client = mlflow.tracking.MlflowClient()
+        client = MlflowClient()
         try:
             versions = client.get_latest_versions(MODEL_NAME)
             if versions:

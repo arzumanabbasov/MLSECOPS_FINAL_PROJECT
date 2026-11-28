@@ -1,11 +1,13 @@
 """Data preprocessing module for House Prices dataset."""
 
 import logging
+import math
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple, cast
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,19 @@ def load_data(filepath: str) -> pd.DataFrame:
     return df
 
 
+def _median_or_zero(series: pd.Series) -> float:
+    """Return the median of a series, or 0.0 when it is entirely NaN.
+
+    Args:
+        series: Numeric series.
+
+    Returns:
+        Median value as float, 0.0 if undefined.
+    """
+    median = float(series.median())
+    return 0.0 if math.isnan(median) else median
+
+
 def handle_missing_values(df: pd.DataFrame) -> pd.DataFrame:
     """Handle missing values in the DataFrame.
 
@@ -101,26 +116,24 @@ def handle_missing_values(df: pd.DataFrame) -> pd.DataFrame:
     # LotFrontage: use neighborhood median, with global median fallback
     if "LotFrontage" in df.columns:
         if "Neighborhood" in df.columns:
-            df["LotFrontage"] = df.groupby("Neighborhood")["LotFrontage"].transform(
-                lambda x: x.fillna(x.median())
+            neighborhood_median = cast(
+                pd.Series, df.groupby("Neighborhood")["LotFrontage"].transform("median")
             )
+            df["LotFrontage"] = df["LotFrontage"].fillna(neighborhood_median)
         # Final fallback: global median (or 0 if entire column is NaN)
-        global_median = df["LotFrontage"].median()
-        df["LotFrontage"] = df["LotFrontage"].fillna(
-            global_median if not pd.isna(global_median) else 0.0
-        )
+        lot_frontage = cast(pd.Series, df["LotFrontage"])
+        df["LotFrontage"] = lot_frontage.fillna(_median_or_zero(lot_frontage))
 
     # Fill remaining categoricals with mode
     for col in df.select_dtypes(include=["object"]).columns:
         mode_vals = df[col].mode()
-        fallback = mode_vals[0] if not mode_vals.empty else "Unknown"
+        fallback = str(mode_vals.iloc[0]) if len(mode_vals) > 0 else "Unknown"
         df[col] = df[col].fillna(fallback)
 
     # Fill remaining numericals with median (0 when entire column is NaN)
     for col in df.select_dtypes(include=["number"]).columns:
-        col_median = df[col].median()
-        fill_val = col_median if not pd.isna(col_median) else 0.0
-        df[col] = df[col].fillna(fill_val)
+        column = cast(pd.Series, df[col])
+        df[col] = column.fillna(_median_or_zero(column))
 
     logger.info("Missing values handled.")
     return df
@@ -155,12 +168,10 @@ def encode_categorical_features(
         else:
             if col in encoders:
                 le = encoders[col]
-                # Handle unseen labels
-                known_classes = set(le.classes_)
-                df[col] = df[col].astype(str).apply(
-                    lambda x: x if x in known_classes else le.classes_[0]
-                )
-                df[col] = le.transform(df[col])
+                # Handle unseen labels: map them to the first known class
+                known_classes = [str(c) for c in cast(NDArray[Any], le.classes_).tolist()]
+                as_str = df[col].astype(str)
+                df[col] = le.transform(as_str.where(as_str.isin(known_classes), known_classes[0]))
             else:
                 df[col] = 0  # fallback for unknown columns
 
@@ -187,18 +198,21 @@ def scale_features(
     """
     df = df.copy()
 
-    if feature_cols is None:
-        feature_cols = df.select_dtypes(include=["number"]).columns.tolist()
+    cols: list[str] = (
+        feature_cols
+        if feature_cols is not None
+        else [str(c) for c in df.select_dtypes(include=["number"]).columns]
+    )
 
     if scaler is None:
         scaler = StandardScaler()
 
     if fit:
-        df[feature_cols] = scaler.fit_transform(df[feature_cols])
+        df[cols] = scaler.fit_transform(df[cols])
     else:
-        df[feature_cols] = scaler.transform(df[feature_cols])
+        df[cols] = scaler.transform(df[cols])
 
-    logger.info("Features scaled: %d columns", len(feature_cols))
+    logger.info("Features scaled: %d columns", len(cols))
     return df, scaler
 
 
@@ -280,7 +294,7 @@ def preprocess(
     target_col = TARGET_COLUMN if TARGET_COLUMN in df.columns else None
     target_series: Optional[pd.Series] = None
     if target_col:
-        target_series = df[target_col].copy()
+        target_series = cast(pd.Series, df[target_col]).copy()
         df_features = df.drop(columns=[target_col])
     else:
         df_features = df.copy()
@@ -323,7 +337,7 @@ def split_features_target(
         )
 
     X = df.drop(columns=[TARGET_COLUMN])
-    y = df[TARGET_COLUMN]
+    y = cast(pd.Series, df[TARGET_COLUMN])
     return X, y
 
 
@@ -351,10 +365,10 @@ def log_transform_target(y: pd.Series) -> pd.Series:
     Returns:
         Log-transformed target series.
     """
-    return np.log1p(y)  # type: ignore[return-value]
+    return pd.Series(np.log1p(y.to_numpy(dtype=float)), index=y.index, name=y.name)
 
 
-def inverse_log_transform_target(y: np.ndarray) -> np.ndarray:
+def inverse_log_transform_target(y: NDArray[Any]) -> NDArray[Any]:
     """Reverse log1p transform on predictions.
 
     Args:
