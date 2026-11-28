@@ -1,15 +1,18 @@
 FROM python:3.11-slim
 
-WORKDIR /app
+WORKDIR /mlflow
 
-RUN pip install --no-cache-dir mlflow==2.17.2
-
-RUN mkdir -p mlruns artifacts
+RUN pip install --no-cache-dir mlflow==3.18.0
 
 EXPOSE 5000
 
+# The security middleware only accepts known Host headers, so the compose
+# service name (mlflow:5000) must be listed explicitly.
 CMD ["mlflow", "server", \
      "--host", "0.0.0.0", \
      "--port", "5000", \
-     "--backend-store-uri", "sqlite:////app/mlruns/mlflow.db", \
-     "--default-artifact-root", "/app/artifacts"]
+     "--backend-store-uri", "sqlite:////mlflow/mlflow.db", \
+     "--artifacts-destination", "/mlflow/artifacts", \
+     "--serve-artifacts", \
+     "--allowed-hosts", "mlflow:5000,localhost:5000,127.0.0.1:5000", \
+     "--cors-allowed-origins", "http://localhost:5000,http://localhost:8501"]
