@@ -34,6 +34,10 @@ def shot_mlflow(page: Page, base: str) -> None:
     page.wait_for_selector("text=flawless-shoat", timeout=60000)
     page.wait_for_timeout(2000)
     page.screenshot(path=str(OUT / "mlflow_dashboard.png"), full_page=True)
+    page.get_by_text("flawless-shoat", exact=False).first.click()
+    page.wait_for_selector("text=Parameters", timeout=60000)
+    page.wait_for_timeout(2500)
+    page.screenshot(path=str(OUT / "mlflow_run_detail.png"), full_page=True)
     page.goto(f"{base}/#/models", wait_until="load")
     page.wait_for_timeout(2500)
     page.screenshot(path=str(OUT / "mlflow_model_registry.png"), full_page=True)
@@ -67,7 +71,9 @@ def shot_streamlit(page: Page, base: str) -> None:
     page.wait_for_timeout(1500)
     page.get_by_role("button", name="Generate Drift Report").click()
     page.wait_for_selector("text=Report saved", timeout=180000)
-    page.wait_for_timeout(5000)
+    frame = page.frame_locator("iframe").first
+    frame.locator("text=Drift").first.wait_for(timeout=120000)
+    page.wait_for_timeout(4000)
     page.screenshot(path=str(OUT / "streamlit_dashboard.png"), full_page=True)
 
 
