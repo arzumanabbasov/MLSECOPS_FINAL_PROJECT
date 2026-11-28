@@ -41,19 +41,36 @@ def prepare_inference_features(
     if "Id" in df.columns:
         df = df.drop(columns=["Id"])
 
+    # Columns that were categorical at training time but are absent from the
+    # request are treated as "None" (feature not present), like in training.
+    for col in encoders:
+        if col not in df.columns:
+            df[col] = "None"
+
     # Same preprocessing steps as training
     df = handle_missing_values(df)
     df = add_engineered_features(df)
     df, _ = encode_categorical_features(df, encoders=encoders, fit=False)
 
-    numerical_cols = df.select_dtypes(include=["number"]).columns.tolist()
-    df, _ = scale_features(df, scaler=scaler, fit=False, feature_cols=numerical_cols)
+    # Add any columns the scaler expects but are absent (pad with 0)
+    if hasattr(scaler, "feature_names_in_"):
+        expected_num_cols: list[str] = list(scaler.feature_names_in_)
+    else:
+        expected_num_cols = df.select_dtypes(include=["number"]).columns.tolist()
+
+    for col in expected_num_cols:
+        if col not in df.columns:
+            df[col] = 0.0
+
+    df, _ = scale_features(df, scaler=scaler, fit=False, feature_cols=expected_num_cols)
 
     # Align to training feature space
     for col in feature_names:
         if col not in df.columns:
             df[col] = 0.0
-    df = df[feature_names]
+
+    if feature_names:
+        df = df[feature_names]
 
     logger.info("Inference features prepared: shape %s", df.shape)
     return df
