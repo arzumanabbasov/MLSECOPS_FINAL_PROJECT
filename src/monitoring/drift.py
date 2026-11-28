@@ -161,3 +161,39 @@ def load_prediction_log_as_dataframe(log_path: str) -> pd.DataFrame:
             logger.warning("Could not parse input_features column: %s", exc)
 
     return df
+
+
+NON_FEATURE_COLUMNS: frozenset[str] = frozenset({"Id", "SalePrice", "predicted_price", "timestamp"})
+
+
+def prepare_drift_frames(
+    reference: pd.DataFrame,
+    current: pd.DataFrame,
+    max_rows: int = 500,
+    seed: int = 42,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Align reference and current data for an Evidently drift report.
+
+    Keeps only feature columns present in both frames and containing at least
+    one value in each. Missing values are kept because Evidently handles them.
+
+    Args:
+        reference: Training (reference) data.
+        current: Logged production requests.
+        max_rows: Maximum rows to use from each frame.
+        seed: Random seed used when sampling the reference data.
+
+    Returns:
+        Tuple of (reference sample, current sample) with identical columns.
+
+    Raises:
+        ValueError: If the frames share no usable feature columns.
+    """
+    common = [c for c in reference.columns if c in current.columns and c not in NON_FEATURE_COLUMNS]
+    usable = [c for c in common if bool(reference[c].notna().any()) and bool(current[c].notna().any())]
+    if not usable:
+        raise ValueError("No common feature columns between reference and current data.")
+
+    ref_sample = pd.DataFrame(reference[usable]).sample(min(max_rows, len(reference)), random_state=seed)
+    cur_sample = pd.DataFrame(current[usable]).head(max_rows)
+    return ref_sample.reset_index(drop=True), cur_sample.reset_index(drop=True)

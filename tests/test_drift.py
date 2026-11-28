@@ -172,3 +172,49 @@ class TestLoadPredictionLog:
         df = load_prediction_log_as_dataframe(str(tmp_path / "preds.csv"))
         assert not df.empty
         assert "a" in df.columns or "input_features" in df.columns
+
+
+class TestPrepareDriftFrames:
+    def test_keeps_rows_with_missing_values(self):
+        from src.monitoring.drift import prepare_drift_frames
+
+        reference = pd.DataFrame({
+            "a": [1.0, 2.0, 3.0, 4.0],
+            "mostly_empty": [None, None, None, "x"],
+            "Id": [1, 2, 3, 4],
+            "SalePrice": [10, 20, 30, 40],
+        })
+        current = pd.DataFrame({
+            "a": [1.5, 2.5],
+            "mostly_empty": [None, "x"],
+            "predicted_price": [1.0, 2.0],
+        })
+        ref, cur = prepare_drift_frames(reference, current)
+        assert list(ref.columns) == ["a", "mostly_empty"]
+        assert list(cur.columns) == ["a", "mostly_empty"]
+        assert len(ref) == 4
+        assert len(cur) == 2
+
+    def test_drops_columns_that_are_empty_in_one_frame(self):
+        from src.monitoring.drift import prepare_drift_frames
+
+        reference = pd.DataFrame({"a": [1.0, 2.0], "b": [1.0, 2.0]})
+        current = pd.DataFrame({"a": [1.0, 2.0], "b": [None, None]})
+        ref, cur = prepare_drift_frames(reference, current)
+        assert list(ref.columns) == ["a"]
+        assert list(cur.columns) == ["a"]
+
+    def test_limits_rows(self):
+        from src.monitoring.drift import prepare_drift_frames
+
+        reference = pd.DataFrame({"a": range(100)})
+        current = pd.DataFrame({"a": range(100)})
+        ref, cur = prepare_drift_frames(reference, current, max_rows=10)
+        assert len(ref) == 10
+        assert len(cur) == 10
+
+    def test_no_common_columns_raises(self):
+        from src.monitoring.drift import prepare_drift_frames
+
+        with pytest.raises(ValueError, match="No common feature columns"):
+            prepare_drift_frames(pd.DataFrame({"a": [1]}), pd.DataFrame({"b": [1]}))
