@@ -1,7 +1,6 @@
 """Quick test of live API endpoints — saves results to screenshots folder."""
 
 import json
-import sys
 from pathlib import Path
 
 import requests

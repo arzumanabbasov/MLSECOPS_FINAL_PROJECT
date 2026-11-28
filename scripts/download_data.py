@@ -8,8 +8,6 @@ or a ~/.kaggle/kaggle.json credentials file.
 """
 
 import logging
-import os
-import shutil
 from pathlib import Path
 
 logging.basicConfig(level=logging.INFO)
