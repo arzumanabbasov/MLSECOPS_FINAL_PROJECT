@@ -1,0 +1,20 @@
+{
+  "health": {
+    "status_code": 200,
+    "body": {
+      "status": "ok",
+      "model_loaded": true,
+      "version": "1.0.0"
+    }
+  },
+  "predict": {
+    "status_code": 200,
+    "body": {
+      "predictions": [
+        207792.01414308813
+      ],
+      "count": 1,
+      "model_version": "1"
+    }
+  }
+}
