@@ -51,3 +51,6 @@ reports/*.html
 
 # Raw dataset archive (tracked via DVC extracted files)
 data/*.zip
+
+# Docker compose volumes
+mlflow_data/

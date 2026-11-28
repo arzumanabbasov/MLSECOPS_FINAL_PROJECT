@@ -3,64 +3,73 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.mlflow
+    image: house-prices-mlflow:latest
     container_name: house_prices_mlflow
     ports:
       - "5000:5000"
     volumes:
-      - ./mlruns:/app/mlruns
-      - ./artifacts:/app/artifacts
-    command: >
-      mlflow server
-      --host 0.0.0.0
-      --port 5000
-      --backend-store-uri sqlite:////app/mlruns/mlflow.db
-      --default-artifact-root /app/artifacts
+      - ./mlflow_data:/mlflow
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+
+  trainer:
+    build: .
+    image: house-prices-app:latest
+    container_name: house_prices_trainer
+    command: python scripts/train_production.py
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    restart: "no"
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
+    image: house-prices-app:latest
     container_name: house_prices_api
     ports:
       - "8000:8000"
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - LOGS_DIR=/app/logs
     volumes:
       - ./data:/app/data
       - ./artifacts:/app/artifacts
       - ./logs:/app/logs
-      - ./mlruns:/app/mlruns
-    environment:
-      - MLFLOW_TRACKING_URI=http://mlflow:5000
-      - LOGS_DIR=/app/logs
     depends_on:
       mlflow:
         condition: service_healthy
+      trainer:
+        condition: service_completed_successfully
     command: uvicorn src.api.app:app --host 0.0.0.0 --port 8000
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   streamlit:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
+    image: house-prices-app:latest
     container_name: house_prices_streamlit
     ports:
       - "8501:8501"
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-      - ./reports:/app/reports
     environment:
       - API_URL=http://api:8000
       - PREDICTION_LOG_PATH=/app/logs/predictions.csv
       - REFERENCE_DATA_PATH=/app/data/raw/train.csv
+    volumes:
+      - ./data:/app/data:ro
+      - ./logs:/app/logs
+      - ./reports:/app/reports
     depends_on:
-      - api
-    command: streamlit run streamlit_app/app.py --server.port 8501 --server.address 0.0.0.0
+      api:
+        condition: service_healthy
+    command: streamlit run streamlit_app/app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
