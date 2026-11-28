@@ -1,6 +1,5 @@
 """Streamlit dashboard for House Prices ML monitoring."""
 
-import json
 import logging
 import os
 from pathlib import Path
@@ -8,8 +7,12 @@ from pathlib import Path
 import pandas as pd
 import requests
 import streamlit as st
-from evidently.metric_preset import DataDriftPreset
-from evidently.report import Report
+from src.monitoring.drift import (
+    generate_data_drift_report,
+    get_drift_summary,
+    load_prediction_log_as_dataframe,
+    prepare_drift_frames,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -217,96 +220,32 @@ elif page == "📈 Drift Report":
     st.header("Data Drift Report (EvidentlyAI)")
 
     df_ref = load_reference_data()
-    df_log = load_prediction_log()
+    df_cur = load_prediction_log_as_dataframe(PREDICTION_LOG_PATH)
 
     if df_ref.empty:
-        st.warning(
-            "Reference data not found at `data/raw/train.csv`. "
-            "Please ensure training data is available."
-        )
-    elif df_log.empty:
-        st.warning(
-            "No prediction log found. "
-            "Make some predictions first on the Predict page."
-        )
+        st.warning("Reference data not found. Please ensure `data/raw/train.csv` is available.")
+    elif df_cur.empty:
+        st.warning("No prediction log found. Make some predictions first on the Predict page.")
     else:
-        # Parse features from prediction log
-        if "input_features" in df_log.columns:
-            try:
-                features_df = pd.DataFrame(
-                    df_log["input_features"].apply(json.loads).tolist()
-                )
-                current_data = features_df
-            except Exception:
-                current_data = df_log
+        try:
+            ref_sample, cur_sample = prepare_drift_frames(df_ref, df_cur)
+        except ValueError as exc:
+            st.error(str(exc))
         else:
-            current_data = df_log
-
-        # Align columns
-        common_cols = [
-            c for c in df_ref.columns if c in current_data.columns
-        ]
-        if not common_cols:
-            st.error("No common columns between reference and current data.")
-        else:
-            ref_sample = df_ref[common_cols].dropna().sample(
-                min(500, len(df_ref)), random_state=42
-            )
-            cur_sample = current_data[common_cols].dropna().head(500)
-
+            st.caption(f"Comparing {len(ref_sample)} training rows with {len(cur_sample)} logged requests.")
             if st.button("🔄 Generate Drift Report"):
                 with st.spinner("Generating EvidentlyAI drift report..."):
-                    try:
-                        report = Report(metrics=[DataDriftPreset()])
-                        report.run(
-                            reference_data=ref_sample,
-                            current_data=cur_sample,
-                        )
+                    report_path = f"{REPORT_OUTPUT_DIR}/drift_report.html"
+                    report = generate_data_drift_report(ref_sample, cur_sample, output_path=report_path)
+                    summary = get_drift_summary(report)
 
-                        Path(REPORT_OUTPUT_DIR).mkdir(parents=True, exist_ok=True)
-                        report_path = f"{REPORT_OUTPUT_DIR}/drift_report.html"
-                        report.save_html(report_path)
-
-                        # Display summary
-                        report_dict = report.as_dict()
-                        metrics = report_dict.get("metrics", [])
-
-                        for m in metrics:
-                            result = m.get("result", {})
-                            if "dataset_drift" in result:
-                                drift_detected = result["dataset_drift"]
-                                drift_share = result.get(
-                                    "share_of_drifted_columns", 0.0
-                                )
-                                n_drifted = result.get(
-                                    "number_of_drifted_columns", 0
-                                )
-                                n_total = result.get("number_of_columns", 0)
-
-                                col1, col2, col3 = st.columns(3)
-                                col1.metric(
-                                    "Drift Detected",
-                                    "⚠️ Yes" if drift_detected else "✅ No",
-                                )
-                                col2.metric(
-                                    "Drifted Features",
-                                    f"{n_drifted}/{n_total}",
-                                )
-                                col3.metric(
-                                    "Drift Share",
-                                    f"{drift_share:.1%}",
-                                )
-                                break
-
-                        st.success(f"Report saved to `{report_path}`")
-
-                        # Embed HTML report
-                        with open(report_path, "r", encoding="utf-8") as f:
-                            html_content = f.read()
-                        st.components.v1.html(html_content, height=800, scrolling=True)
-
-                    except Exception as exc:
-                        st.error(f"Report generation failed: {exc}")
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Drift Detected", "⚠️ Yes" if summary["drift_detected"] else "✅ No")
+                col2.metric("Drifted Features", f"{summary['n_drifted']}/{summary['n_features']}")
+                col3.metric("Drift Share", f"{float(str(summary['drift_share'])):.1%}")
+                st.success(f"Report saved to `{report_path}`")
+                with open(report_path, "r", encoding="utf-8") as f:
+                    st.components.v1.html(f.read(), height=800, scrolling=True)
 
 
 elif page == "🧪 Train Model":
