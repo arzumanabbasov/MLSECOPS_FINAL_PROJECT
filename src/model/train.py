@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import mlflow
+import mlflow.artifacts as mlflow_artifacts
 import mlflow.sklearn as mlflow_sklearn
 import numpy as np
 import pandas as pd
@@ -202,6 +203,7 @@ def load_latest_model() -> tuple[Any, dict[str, Any], Any, list[str]]:
         RuntimeError: If no registered model is found.
     """
     client = MlflowClient()
+    run_id: Optional[str] = None
 
     try:
         versions = client.get_latest_versions(MODEL_NAME)
@@ -209,8 +211,9 @@ def load_latest_model() -> tuple[Any, dict[str, Any], Any, list[str]]:
             raise RuntimeError(f"No versions found for model '{MODEL_NAME}'")
         latest = versions[-1]
         model_uri = f"models:/{MODEL_NAME}/{latest.version}"
+        run_id = str(latest.run_id)
     except Exception:
-        # Fallback: load from artifacts directory
+        # Fallback: load from the local artifacts directory
         artifacts_path = Path(ARTIFACTS_DIR)
         if not (artifacts_path / "encoders.pkl").exists():
             raise RuntimeError(
@@ -220,16 +223,46 @@ def load_latest_model() -> tuple[Any, dict[str, Any], Any, list[str]]:
 
     model = mlflow_sklearn.load_model(model_uri)
 
-    artifacts_path = Path(ARTIFACTS_DIR)
-    with open(artifacts_path / "encoders.pkl", "rb") as f:
-        encoders = pickle.load(f)
-    with open(artifacts_path / "scaler.pkl", "rb") as f:
-        scaler = pickle.load(f)
-    with open(artifacts_path / "feature_names.pkl", "rb") as f:
-        feature_names: list[str] = pickle.load(f)
+    # Preprocessing artifacts must come from the same run as the model,
+    # otherwise the feature space can silently differ from the one it was fitted on.
+    if run_id is not None:
+        encoders = _load_pickle(_fetch_run_artifact(run_id, "encoders.pkl"))
+        scaler = _load_pickle(_fetch_run_artifact(run_id, "scaler.pkl"))
+        feature_names: list[str] = _load_pickle(_fetch_run_artifact(run_id, "feature_names.pkl"))
+    else:
+        artifacts_path = Path(ARTIFACTS_DIR)
+        encoders = _load_pickle(artifacts_path / "encoders.pkl")
+        scaler = _load_pickle(artifacts_path / "scaler.pkl")
+        feature_names = _load_pickle(artifacts_path / "feature_names.pkl")
 
     logger.info("Loaded model and artifacts from %s", model_uri)
     return model, encoders, scaler, feature_names
+
+
+def _fetch_run_artifact(run_id: str, name: str) -> Path:
+    """Download one artifact logged to an MLflow run.
+
+    Args:
+        run_id: MLflow run ID that produced the model.
+        name: Artifact file name.
+
+    Returns:
+        Local path of the downloaded file.
+    """
+    return Path(mlflow_artifacts.download_artifacts(artifact_uri=f"runs:/{run_id}/{name}"))
+
+
+def _load_pickle(path: Path) -> Any:
+    """Load a pickled object from disk.
+
+    Args:
+        path: Path to the pickle file.
+
+    Returns:
+        The unpickled object.
+    """
+    with open(path, "rb") as f:
+        return pickle.load(f)
 
 
 def get_feature_importance(
