@@ -28,7 +28,7 @@ data/processed/*.csv
 !data/processed/.gitkeep
 
 # DVC
-/dvc.lock
+# /dvc.lock  # tracked by git when present
 
 # Logs
 logs/
@@ -48,3 +48,6 @@ reports/*.html
 
 # Env
 .env
+
+# Raw dataset archive (tracked via DVC extracted files)
+data/*.zip
