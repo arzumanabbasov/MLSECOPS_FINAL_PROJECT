@@ -1,0 +1,18 @@
+stages:
+  preprocess:
+    cmd: python scripts/run_pipeline.py --data data/raw/train.csv
+    deps:
+      - src/data/preprocessing.py
+      - data/raw/train.csv
+    outs:
+      - data/processed/train.csv
+
+  train:
+    cmd: python scripts/run_pipeline.py --data data/raw/train.csv
+    deps:
+      - src/model/train.py
+      - data/raw/train.csv
+    outs:
+      - artifacts/encoders.pkl
+      - artifacts/scaler.pkl
+      - artifacts/feature_names.pkl

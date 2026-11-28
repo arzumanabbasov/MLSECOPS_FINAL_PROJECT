@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir mlflow==2.17.2
+
+RUN mkdir -p mlruns artifacts
+
+EXPOSE 5000
+
+CMD ["mlflow", "server", \
+     "--host", "0.0.0.0", \
+     "--port", "5000", \
+     "--backend-store-uri", "sqlite:////app/mlruns/mlflow.db", \
+     "--default-artifact-root", "/app/artifacts"]

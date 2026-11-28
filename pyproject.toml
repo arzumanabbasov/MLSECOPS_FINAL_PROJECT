@@ -1,0 +1,35 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=95"
+log_cli = true
+log_cli_level = "INFO"
+
+[tool.coverage.run]
+source = ["src"]
+omit = []
+
+[tool.coverage.report]
+exclude_lines = [
+    # Do not complain about missing debug-only code:
+    "def __repr__",
+    "def __str__",
+    # Do not complain if tests don't hit defensive assertions:
+    "raise AssertionError",
+    "raise NotImplementedError",
+]
+
+[tool.pyright]
+include = ["src"]
+typeCheckingMode = "strict"
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownArgumentType = false
+reportUnknownVariableType = false
+
+[tool.flake8]
+max-line-length = 120
+extend-ignore = []
+exclude = [".git", "__pycache__", "*.egg-info", ".venv", "venv"]
+per-file-ignores = [
+    "tests/*:E501",
+]
