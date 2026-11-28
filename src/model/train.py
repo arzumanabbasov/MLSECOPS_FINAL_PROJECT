@@ -81,6 +81,7 @@ def train_model(
     test_size: float = 0.2,
     experiment_name: str = "house-prices",
     register_model: bool = True,
+    run_name: Optional[str] = None,
 ) -> dict[str, Any]:
     """Train a GradientBoostingRegressor and track with MLflow.
 
@@ -90,6 +91,7 @@ def train_model(
         test_size: Fraction of data used for validation.
         experiment_name: MLflow experiment name.
         register_model: Whether to register model in MLflow Model Registry.
+        run_name: Optional readable name for the MLflow run.
 
     Returns:
         Dictionary with run_id, metrics, and artifact paths.
@@ -100,7 +102,7 @@ def train_model(
     # Set up MLflow
     mlflow.set_experiment(experiment_name)
 
-    with mlflow.start_run() as run:
+    with mlflow.start_run(run_name=run_name) as run:
         run_id = run.info.run_id
         logger.info("MLflow run started: %s", run_id)
 

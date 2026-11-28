@@ -122,3 +122,26 @@ class TestDriftMonitoringCoverage:
         df = load_prediction_log_as_dataframe(path)
         # Should return the dataframe without raising
         assert not df.empty
+
+
+class TestRunName:
+    def test_run_name_is_used(self, tmp_path, sample_raw_df):
+        """A custom run name appears on the MLflow run."""
+        import mlflow
+
+        from src.model.train import train_model
+
+        data_path = tmp_path / "train.csv"
+        sample_raw_df.to_csv(str(data_path), index=False)
+
+        result = train_model(
+            data_path=str(data_path),
+            model_params={
+                "n_estimators": 5, "learning_rate": 0.1, "max_depth": 2,
+                "min_samples_leaf": 2, "max_features": 0.8, "loss": "huber", "random_state": 42,
+            },
+            experiment_name="run-name-test",
+            register_model=False,
+            run_name="my-readable-run",
+        )
+        assert mlflow.get_run(result["run_id"]).info.run_name == "my-readable-run"
