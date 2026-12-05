@@ -1,15 +1,18 @@
 stages:
   preprocess:
-    cmd: python scripts/run_pipeline.py --data data/raw/train.csv
+    cmd: python scripts/preprocess_data.py --data data/raw/train.csv --out data/processed/train_preprocessed.csv
     deps:
+      - scripts/preprocess_data.py
       - src/data/preprocessing.py
       - data/raw/train.csv
     outs:
-      - data/processed/train.csv
+      - data/processed/train_preprocessed.csv
 
   train:
-    cmd: python scripts/run_pipeline.py --data data/raw/train.csv
+    cmd: python scripts/train_production.py
     deps:
+      - scripts/train_production.py
+      - src/data/preprocessing.py
       - src/model/train.py
       - data/raw/train.csv
     outs:
