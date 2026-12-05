@@ -9,24 +9,26 @@ repos:
         args: ["--maxkb=10000"]
       - id: check-merge-conflict
 
-  - repo: https://github.com/pycqa/flake8
-    rev: 7.1.1
-    hooks:
-      - id: flake8
-        args: ["--max-line-length=120"]
-
+  # Local hooks use the versions pinned in requirements-dev.txt, the same as CI.
   - repo: local
     hooks:
-      - id: pytest-with-coverage
-        name: pytest (tests + coverage)
+      - id: flake8
+        name: flake8 (PEP8, .flake8 config)
         language: system
-        entry: python -m pytest tests/ --cov=src --cov-fail-under=95 -q
+        entry: python -m flake8 src tests streamlit_app scripts
         types: [python]
         pass_filenames: false
 
-      - id: pyright-check
-        name: pyright (type checking)
+      - id: pyright
+        name: pyright (strict, src only)
         language: system
-        entry: python -m pyright src/
+        entry: python -m pyright src
+        types: [python]
+        pass_filenames: false
+
+      - id: pytest-with-coverage
+        name: pytest (tests + coverage >= 95%)
+        language: system
+        entry: python -m pytest tests --cov=src --cov-fail-under=95 -q
         types: [python]
         pass_filenames: false
