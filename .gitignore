@@ -54,3 +54,6 @@ data/*.zip
 
 # Docker compose volumes
 mlflow_data/
+
+# Course submission output (datasets are tracked through DVC)
+submission/
