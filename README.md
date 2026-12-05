@@ -18,8 +18,7 @@ End-to-end MLSecOps pipeline for predicting house sale prices using the
 11. [Git Workflow](#git-workflow)
 12. [DVC – Data Version Control](#dvc--data-version-control)
 13. [CI/CD Pipeline](#cicd-pipeline)
-14. [AI Usage](#ai-usage)
-15. [Screenshots](#screenshots)
+14. [Screenshots](#screenshots)
 
 ---
 
@@ -78,8 +77,8 @@ Data flows:
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/<your-username>/house-prices-mlsecops.git
-cd house-prices-mlsecops
+git clone https://github.com/arzumanabbasov/MLSECOPS_FINAL_PROJECT.git
+cd MLSECOPS_FINAL_PROJECT
 ```
 
 ### 2. Install Python dependencies
@@ -87,7 +86,7 @@ cd house-prices-mlsecops
 ```bash
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + test/lint tools (exact versions)
 ```
 
 ### 3. Download the dataset
@@ -123,6 +122,10 @@ git commit -m "feat: add training data via DVC"
 ```bash
 docker compose up --build
 ```
+
+Start order: `mlflow` → `trainer` (one-shot: trains on `data/raw/train.csv` and registers
+`house-prices-model`, then exits with code 0) → `api` → `streamlit`.
+The raw data must be in `data/raw/` first (`dvc pull` or manual download).
 
 This starts:
 
@@ -215,8 +218,9 @@ Access the MLflow UI at http://localhost:5000.
 
 The Streamlit dashboard generates EvidentlyAI reports:
 
-- **Data Drift:** detects distribution shift between training data and incoming predictions.
-- **Regression Performance:** tracks prediction quality over time.
+- **Data Drift:** compares the training data with the logged `/predict` requests (`DataDriftPreset`).
+  `RegressionPreset` is not used: with scikit-learn ≥ 1.5 it fails because `mean_squared_error`
+  no longer accepts `squared`.
 
 Reports are saved as HTML to `reports/`.
 
@@ -262,7 +266,7 @@ pyright src/
 ## Git Workflow
 
 - All work happens on **feature branches** (`feat/`, `fix/`, `chore/`)
-- Changes reach `main` only via **pull request + merge**
+- Changes reach `main` only via **`git merge --no-ff`**, so the feature branch history is preserved
 - Minimum **50 commits per person**
 - Commit format: `<type>(<scope>): <description>`
   - e.g. `feat(api): add /predict endpoint`
@@ -285,7 +289,16 @@ pre-commit install
 
 ## DVC – Data Version Control
 
+`data/raw/train.csv` and `data/raw/test.csv` are tracked with DVC (`*.csv.dvc` files in Git).
+`dvc.yaml` defines two stages:
+
+- `preprocess` → `data/processed/train_preprocessed.csv` (`scripts/preprocess_data.py`)
+- `train` → model and preprocessing artifacts (`scripts/train_production.py`, needs the MLflow server)
+
 ```bash
+# Reproduce the pipeline
+dvc repro
+
 # Track data
 dvc add data/raw/train.csv
 
@@ -305,7 +318,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push:
 
 1. **Lint** – Flake8 + Pyright
 2. **Tests + Coverage** – pytest with ≥ 95% coverage
-3. **Docker Build** – builds API and MLflow images, smoke-tests the API container
+3. **Docker Build** – `docker compose build` for all images, then smoke-tests the API container
 
 ---
 
@@ -315,8 +328,9 @@ Screenshots of the running system are located in `screenshots/`:
 
 | Screenshot | Description |
 |---|---|
-| `mlflow_dashboard.png` | MLflow experiment tracking dashboard |
-| `api_swagger.png` | REST API Swagger UI |
-| `api_predict_postman.png` | Predict endpoint tested via Postman |
-| `docker_running.png` | Docker containers in operation |
-| `streamlit_dashboard.png` | Streamlit dashboard with drift report |
+| `01`–`07` | MLflow: experiments, runs, run comparison, best run, artifacts, model registry, model version |
+| `08`–`10` | REST API in operation: Swagger UI, `POST /train` and `POST /predict` executed |
+| `11`–`14` | Streamlit dashboard: model health, prediction, EvidentlyAI drift report (`13`), train page |
+| `15`–`16` | Charts: comparison of six trained models, feature importance |
+| `17`–`19` | Tests and coverage, flake8 and pyright, Git history |
+| `20`–`21` | Docker Compose: running containers and service logs |
