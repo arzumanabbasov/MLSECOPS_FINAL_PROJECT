@@ -309,21 +309,6 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push:
 
 ---
 
-## AI Usage
-
-This project was developed with the assistance of **Kiro AI** (AI-powered IDE):
-
-- Generating the full project scaffold and boilerplate
-- Writing preprocessing, model training, and prediction modules
-- Creating FastAPI endpoint schemas and logic
-- Writing the comprehensive test suite (90+ test cases)
-- Setting up GitHub Actions CI/CD pipeline
-- Drafting this README
-
-All AI-generated code was reviewed, tested, and adjusted to meet project requirements.
-
----
-
 ## Screenshots
 
 Screenshots of the running system are located in `screenshots/`:
