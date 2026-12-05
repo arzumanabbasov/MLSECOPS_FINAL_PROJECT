@@ -57,3 +57,7 @@ mlflow_data/
 
 # Course submission output (datasets are tracked through DVC)
 submission/
+
+# Local course material, not part of the repository
+Task.md
+presentation/
